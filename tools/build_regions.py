@@ -25,6 +25,7 @@ SITE_URL = 'https://YOUR-DOMAIN'      # 실제 도메인이 정해지면 여기�
 UPDATED = '2026년 10월 27일'
 UPDATED_ISO = '2026-10-27'
 SUFFIX = '선불폰'
+# 개통 버튼(지금 개통하기·지금 개통 신청)은 https://m.site.naver.com/2mXhk, 상담 버튼(전화·카톡 상담·상담 문의)은 https://open.kakao.com/o/skCZMsXi 로 연결 (페이지 템플릿에 직접 적혀 있음)
 KW_PRODUCTS = ('선불유심', '알뜰폰', '선불폰')   # 키워드 끝말 (긴 것부터)
 MANIFEST = os.path.join(ROOT, 'data', 'pages.csv')
 
@@ -365,7 +366,7 @@ def head(title, desc, slug, extra_ld):
         <a href="../stores.html">방문 매장</a>
         <a href="../전국선불폰/">전국 지역</a>
       </div>
-      <a href="../#check" class="btn btn-primary btn-sm">지금 개통하기</a>
+      <a href="https://m.site.naver.com/2mXhk" class="btn btn-primary btn-sm" target="_blank" rel="noopener">지금 개통하기</a>
     </div>
   </nav>
 '''.format(t=esc(title), d=esc(desc), u=esc(url), ld=ld)
@@ -387,8 +388,8 @@ FOOT = '''
     </div>
   </footer>
   <div class="sticky-cta" role="region" aria-label="빠른 상담">
-    <a href="../#check" class="btn btn-primary">지금 개통 신청</a>
-    <a href="../#contact" class="btn btn-ghost">상담 문의</a>
+    <a href="https://m.site.naver.com/2mXhk" class="btn btn-primary" target="_blank" rel="noopener">지금 개통 신청</a>
+    <a href="https://open.kakao.com/o/skCZMsXi" class="btn btn-ghost" target="_blank" rel="noopener">상담 문의</a>
   </div>
 </div>
 </body>
@@ -441,7 +442,7 @@ def hero(n_or_kw_title, eyebrow, lead, chips, near, crumb_html):
       <p class="hero-lead">{lead}</p>
       <div class="chips">{chips}</div>
       {first}
-      <div class="hero-cta hero-cta-big"><a href="../#check" class="btn btn-primary">지금 개통 신청하기</a><a href="../#contact" class="btn btn-ghost">전화·카톡 상담</a></div>
+      <div class="hero-cta hero-cta-big"><a href="https://m.site.naver.com/2mXhk" class="btn btn-primary" target="_blank" rel="noopener">지금 개통 신청하기</a><a href="https://open.kakao.com/o/skCZMsXi" class="btn btn-ghost" target="_blank" rel="noopener">전화·카톡 상담</a></div>
     </div>
   </header>
 '''.format(crumb=crumb_html, eb=esc(eyebrow), h1=n_or_kw_title, lead=lead,
@@ -669,7 +670,7 @@ def index_page():
       <span class="eyebrow" style="margin-top:22px;">전국 {n}개 지역 안내</span>
       <h1><em class="kw">전국 선불폰</em> <span class="kw-sub">지역 찾기</span></h1>
       <p class="hero-lead">사는 곳을 고르면 그 지역에서 가장 가까운 방문 개통 매장과 개통 방법을 바로 볼 수 있어요. 간편인증서가 있으면 어디서든 약 10분 셀프개통됩니다.</p>
-      <div class="hero-cta hero-cta-big"><a href="../#check" class="btn btn-primary">지금 개통 신청하기</a><a href="../stores.html" class="btn btn-ghost">전국 방문 매장 보기</a></div>
+      <div class="hero-cta hero-cta-big"><a href="https://m.site.naver.com/2mXhk" class="btn btn-primary" target="_blank" rel="noopener">지금 개통 신청하기</a><a href="../stores.html" class="btn btn-ghost">전국 방문 매장 보기</a></div>
     </div>
   </header>
   <section class="band band-alt">
