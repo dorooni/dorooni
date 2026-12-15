@@ -143,11 +143,27 @@
   .dlg .err{color:var(--expense); font-size:13px; min-height:1em}
   .dlg .on{background:var(--accent-soft); color:var(--accent); padding:10px 12px; border-radius:10px; font-size:14px}
 
+  .lock{min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:16px}
+  .lock form{width:100%; max-width:360px; background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:24px 20px; display:flex; flex-direction:column; gap:12px}
+  .lock h1{font-size:20px; margin:0; text-align:center}
+  .lock p{margin:0; font-size:13px; color:var(--muted); text-align:center}
+  .lock .err{color:var(--expense); font-size:13px; min-height:1.2em; text-align:center}
+
   [hidden]{display:none !important}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="lock" id="lock">
+  <form id="lockForm" autocomplete="off">
+    <h1>🔒 가계부 · 할일</h1>
+    <p>비밀번호를 입력해야 볼 수 있어요.</p>
+    <input type="password" id="lockPw" placeholder="비밀번호" autocomplete="current-password" aria-label="비밀번호" autofocus>
+    <button class="btn primary" type="submit" id="lockBtn">열기</button>
+    <div class="err" id="lockErr" role="alert"></div>
+  </form>
+</div>
+
+<div class="wrap" hidden>
   <header>
     <h1>가계부 · 할일</h1>
     <button class="sync-btn" id="syncBtn" type="button">☁️ 동기화 꺼짐</button>
@@ -280,7 +296,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
-(function(){
+// 잠금 해제 뒤에만 앱을 시작한다
+function startApp(){
   'use strict';
 
   // ---------- 저장소 ----------
@@ -872,6 +889,8 @@
   }
 
   // ---------- 동기화 ----------
+  // GitHub Pages에서 열면 Cloudflare 동기화 서버로 보낸다
+  const SYNC_URL = location.hostname.endsWith('workers.dev') ? '/api/sync' : 'https://dorooni.dorooni.workers.dev/api/sync';
   let syncKey = (load(KEY_SYNC, null) || {}).key || '';
   let syncing = false, syncAgain = false, syncTimer = 0, lastSync = 0, syncError = '';
 
@@ -899,7 +918,7 @@
     const seq = changeSeq;
     const dirty = load(KEY_DIRTY, false);
     try{
-      const res = await fetch('/api/sync', dirty ? {
+      const res = await fetch(SYNC_URL, dirty ? {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sync-Key': syncKey },
         body: JSON.stringify({ entries, todos }),
       } : { headers: { 'X-Sync-Key': syncKey }, cache: 'no-store' });
@@ -972,6 +991,46 @@
   renderTodos();
   renderSync();
   if(syncKey) syncNow();
+}
+
+// ---------- 비밀번호 잠금 ----------
+// GitHub Pages는 서버가 없어서 브라우저에서 검사한다. 원문 대신 PBKDF2 해시만 둔다.
+// 통과 여부는 저장하지 않으므로 새로고침할 때마다 다시 묻는다.
+(function(){
+  'use strict';
+  const LOCK_SALT = '68ae57ed6aa0fd27e8ae0c6d91fa2c16';
+  const LOCK_HASH = 'dca3b60225b84cafdf34c1d7388d9826f044ff4f1eb122bbf4cc881518c591dd';
+  const LOCK_ITER = 200000;
+  const $ = id => document.getElementById(id);
+  const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+  async function derive(pw){
+    const salt = new Uint8Array(LOCK_SALT.match(/../g).map(h => parseInt(h, 16)));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: LOCK_ITER }, key, 256));
+  }
+
+  $('lockForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pw = $('lockPw').value;
+    if(!pw) return;
+    if(!(window.crypto && crypto.subtle)){ $('lockErr').textContent = 'https 주소로 열어주세요.'; return; }
+    $('lockBtn').disabled = true; $('lockErr').textContent = '';
+    try{
+      if(await derive(pw) === LOCK_HASH){
+        $('lockPw').value = '';
+        $('lock').remove();
+        document.querySelector('.wrap').hidden = false;
+        startApp();
+        return;
+      }
+      await new Promise(r => setTimeout(r, 800));
+      $('lockErr').textContent = '비밀번호가 맞지 않아요.';
+      $('lockPw').select();
+    }finally{
+      if($('lockBtn')) $('lockBtn').disabled = false;
+    }
+  });
 })();
 </script>
 </body>
