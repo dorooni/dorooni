@@ -6,6 +6,8 @@
 const MAX_BODY = 1024 * 1024;
 const MAX_ITEMS = 20000;
 const TOMBSTONE_TTL = 60 * 24 * 60 * 60 * 1000; // 삭제 표시는 60일 뒤 정리
+// GitHub Pages에서 연 가계부도 동기화할 수 있게 허용하는 출처
+const ALLOWED_ORIGINS = ['https://dorooni.github.io'];
 
 export default {
   async fetch(request, env) {
@@ -14,49 +16,68 @@ export default {
       if (url.pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
       return env.ASSETS.fetch(request);
     }
-
-    const key = request.headers.get('X-Sync-Key') || '';
-    if (!/^[0-9a-f]{64}$/.test(key)) return json({ error: 'bad_key' }, 400);
-    const kvKey = 'u:' + key;
-
-    if (request.method === 'GET') {
-      return json(await readDoc(env, kvKey));
-    }
-
-    if (request.method === 'POST') {
-      const len = Number(request.headers.get('Content-Length') || 0);
-      if (len > MAX_BODY) return json({ error: 'too_large' }, 413);
-      const text = await request.text();
-      if (text.length > MAX_BODY) return json({ error: 'too_large' }, 413);
-
-      let incoming;
-      try { incoming = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
-      if (!incoming || typeof incoming !== 'object') return json({ error: 'bad_json' }, 400);
-
-      const entries = cleanList(incoming.entries, cleanEntry);
-      const todos = cleanList(incoming.todos, cleanTodo);
-      if (!entries || !todos) return json({ error: 'bad_data' }, 400);
-
-      const stored = await readDoc(env, kvKey);
-      const now = Date.now();
-      const doc = {
-        entries: prune(merge(stored.entries, entries), now),
-        todos: prune(merge(stored.todos, todos), now),
-        updatedAt: now,
-      };
-      // 바뀐 게 없으면 KV 쓰기를 아낀다 (무료 한도: 하루 1,000회)
-      if (JSON.stringify(doc.entries) !== JSON.stringify(stored.entries) ||
-          JSON.stringify(doc.todos) !== JSON.stringify(stored.todos)) {
-        await env.SYNC.put(kvKey, JSON.stringify(doc));
-      } else {
-        doc.updatedAt = stored.updatedAt;
-      }
-      return json(doc);
-    }
-
-    return json({ error: 'method_not_allowed' }, 405);
+    const cors = corsHeaders(request);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const res = await handleSync(request, env);
+    for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+    return res;
   },
 };
+
+function corsHeaders(request) {
+  const origin = request.headers.get('Origin');
+  if (!ALLOWED_ORIGINS.includes(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Sync-Key',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+}
+
+async function handleSync(request, env) {
+  const key = request.headers.get('X-Sync-Key') || '';
+  if (!/^[0-9a-f]{64}$/.test(key)) return json({ error: 'bad_key' }, 400);
+  const kvKey = 'u:' + key;
+
+  if (request.method === 'GET') {
+    return json(await readDoc(env, kvKey));
+  }
+
+  if (request.method === 'POST') {
+    const len = Number(request.headers.get('Content-Length') || 0);
+    if (len > MAX_BODY) return json({ error: 'too_large' }, 413);
+    const text = await request.text();
+    if (text.length > MAX_BODY) return json({ error: 'too_large' }, 413);
+
+    let incoming;
+    try { incoming = JSON.parse(text); } catch { return json({ error: 'bad_json' }, 400); }
+    if (!incoming || typeof incoming !== 'object') return json({ error: 'bad_json' }, 400);
+
+    const entries = cleanList(incoming.entries, cleanEntry);
+    const todos = cleanList(incoming.todos, cleanTodo);
+    if (!entries || !todos) return json({ error: 'bad_data' }, 400);
+
+    const stored = await readDoc(env, kvKey);
+    const now = Date.now();
+    const doc = {
+      entries: prune(merge(stored.entries, entries), now),
+      todos: prune(merge(stored.todos, todos), now),
+      updatedAt: now,
+    };
+    // 바뀐 게 없으면 KV 쓰기를 아낀다 (무료 한도: 하루 1,000회)
+    if (JSON.stringify(doc.entries) !== JSON.stringify(stored.entries) ||
+        JSON.stringify(doc.todos) !== JSON.stringify(stored.todos)) {
+      await env.SYNC.put(kvKey, JSON.stringify(doc));
+    } else {
+      doc.updatedAt = stored.updatedAt;
+    }
+    return json(doc);
+  }
+
+  return json({ error: 'method_not_allowed' }, 405);
+}
 
 async function readDoc(env, kvKey) {
   const raw = await env.SYNC.get(kvKey);
