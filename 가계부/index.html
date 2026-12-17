@@ -890,7 +890,7 @@ function startApp(){
 
   // ---------- 동기화 ----------
   // GitHub Pages에서 열면 Cloudflare 동기화 서버로 보낸다
-  const SYNC_URL = location.hostname.endsWith('workers.dev') ? '/api/sync' : 'https://dorooni.dorooni.workers.dev/api/sync';
+  const SYNC_URL = (location.hostname.endsWith('workers.dev') || /(^|\.)dorooni\.shop$/.test(location.hostname)) ? '/api/sync' : 'https://dorooni.dorooni.workers.dev/api/sync';
   let syncKey = (load(KEY_SYNC, null) || {}).key || '';
   let syncing = false, syncAgain = false, syncTimer = 0, lastSync = 0, syncError = '';
 
