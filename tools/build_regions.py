@@ -21,7 +21,7 @@ import shutil
 from collections import defaultdict, OrderedDict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SITE_URL = 'https://YOUR-DOMAIN'      # 실제 도메인이 정해지면 여기만 바꾸고 다시 실행
+SITE_URL = 'https://dorooni.shop'      # 사이트 도메인 (바뀌면 여기만 바꾸고 다시 실행)
 UPDATED = '2026년 10월 27일'
 UPDATED_ISO = '2026-10-27'
 SUFFIX = '선불폰'

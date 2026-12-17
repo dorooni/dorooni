@@ -6,8 +6,8 @@
 const MAX_BODY = 1024 * 1024;
 const MAX_ITEMS = 20000;
 const TOMBSTONE_TTL = 60 * 24 * 60 * 60 * 1000; // 삭제 표시는 60일 뒤 정리
-// GitHub Pages에서 연 가계부도 동기화할 수 있게 허용하는 출처
-const ALLOWED_ORIGINS = ['https://dorooni.github.io'];
+// 다른 주소에서 연 가계부도 동기화할 수 있게 허용하는 출처 (GitHub Pages, 사이트 도메인)
+const ALLOWED_ORIGINS = ['https://dorooni.github.io', 'https://dorooni.shop', 'https://www.dorooni.shop'];
 
 export default {
   async fetch(request, env) {
