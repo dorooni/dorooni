@@ -454,7 +454,7 @@ function startApp(){
     ['생활', /편의점|cu\b|gs25|세븐일레븐|7-eleven|이마트24|미니스톱|마트|이마트|홈플러스|롯데마트|코스트코|다이소|하나로|슈퍼|생활용품|세탁|관리비|통신|kt\b|skt|lg\s*u|전기|가스|수도/i],
     ['문화', /cgv|롯데시네마|메가박스|영화|서점|교보|yes24|알라딘|영풍|공연|티켓|노래방|pc방|게임|넷플릭스|멜론|유튜브|youtube/i],
     ['쇼핑', /올리브영|무신사|쿠팡|백화점|아울렛|유니클로|자라|zara|h&m|나이키|아디다스|의류|화장품|신세계|현대백화점|11번가|지마켓|네이버페이|카카오페이|스마일페이/i],
-    ['식비', /식당|음식|치킨|피자|버거|맥도날드|롯데리아|kfc|버거킹|맘스터치|김밥|분식|국밥|짜장|중국집|반점|초밥|스시|고기|갈비|삼겹|족발|보쌈|찌개|칼국수|냉면|국수|떡볶이|도시락|배달의민족|배민|요기요|쿠팡이츠|한식|일식|양식|레스토랑|주점|호프|포차|bhc|bbq|교촌|본죽|한솥/i],
+    ['식비', /식당|음식|치킨|피자|버거|맥도날드|롯데리아|kfc|버거킹|맘스터치|김밥|분식|국밥|짜장|중국집|반점|초밥|스시|고기|갈비|삼겹|족발|보쌈|찌개|칼국수|냉면|국수|떡볶이|도시락|배달의민족|배민|요기요|와퍼|쿠팡이츠|한식|일식|양식|레스토랑|주점|호프|포차|bhc|bbq|교촌|본죽|한솥/i],
   ];
   function guessCategory(type, memo, text){
     if(type === 'income'){
@@ -522,6 +522,8 @@ function startApp(){
   }
   const NOISE = new RegExp([
     'web\\s*발신', '국외\\s*발신', '\\[[^\\]]{1,14}\\]',
+    // 웹에서 복사할 때 딸려오는 글자, 날짜·시간 표시, 카드명세서의 '할인'
+    '이용\\s*가맹점\\s*상세\\s*정보', '상세\\s*정보', '상세\\s*보기', '온라인\\s*영수증', '삭제', '날짜', '시간', '할인',
     '[가-힣A-Za-z]*(카드|체크)(?=[\\s(]|승인|취소|결제|$)',
     '(KB국민|국민|신한|우리|하나|NH농협|농협|NH|IBK기업|기업|카카오뱅크|토스뱅크|케이뱅크|SC제일|새마을금고|우체국|수협|씨티)(은행|뱅크)?(?=\\s|$)',
     '승인\\s*취소', '승인', '취소', '일시불', '할부\\s*\\d*\\s*개?월?', '해외', '국내',
@@ -534,7 +536,7 @@ function startApp(){
     s = s.replace(/\(\s*[월화수목금토일]\s*\)|\(\s*주\s*\)|㈜/g, ' ');
     s = s.replace(NOISE, ' ');
     s = s.replace(/(^|\s)[+\-−]?\d+(?=\s|$)/g, ' ');
-    s = s.replace(/[|_*=~<>()\[\]{}:;,.·•]+/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/[|_*=~<>()\[\]{}:;,.·•…]+/g, ' ').replace(/\s+/g, ' ').trim();
     return s.slice(0, 30);
   }
   function guessType(text, sign){
@@ -589,6 +591,7 @@ function startApp(){
     }
     const out = [];
     for(const g of groups){
+      g.lines = g.lines.filter(l => !isDiscountLine(l)); // '청구할인 -500' 같은 줄은 따로 건으로 만들지 않는다
       const txLines = g.lines.filter(l => amountsIn(stripNoise(l)).length);
       if(!txLines.length) continue;
       const solo = txLines.length >= 2 && txLines.every(l => cleanMemo(l).length >= 2);
@@ -598,6 +601,42 @@ function startApp(){
         const t = txFromBlock(g.lines.join('\n'), g.date);
         if(t) out.push(t);
       }
+    }
+    return out;
+  }
+
+  function isDiscountLine(l){
+    return /할\s*인/.test(l) && amountsIn(stripNoise(l)).length > 0 &&
+      cleanMemo(l.replace(/(청구|즉시|현장|결제|카드|적용|제휴|쿠폰)?\s*할\s*인(\s*금\s*액)?/g, ' ')).length < 2;
+  }
+
+  // 간편결제(네이버페이 등) 이용내역을 웹에서 복사한 글:
+  // 날짜08.02. / 가게 / 시간17:19 / 상태(결제·충전·결제 취소) / 금액-2,290 원 이 반복된다
+  const LABEL_AMT = /^금액\s*[:：]?\s*([+\-−])?\s*([\d,]+)\s*원?$/;
+  function cleanName(s){
+    return s.replace(/\(\s*[\d*\-\s]+\)/g, ' ').replace(/(\.{2,}|…)\s*$/, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  }
+  function parseLabeled(lines){
+    const out = []; let date = '', rec = [];
+    for(const l of lines){
+      if(/^날짜/.test(l)){
+        const d = findDate(l.replace(/^날짜\s*[:：]?\s*/, ''));
+        if(d) date = d;
+        rec = []; continue;
+      }
+      const m = l.match(LABEL_AMT);
+      if(!m){ rec.push(l); continue; }
+      const body = rec.filter(x => !/^(시간|일시)\s*[:：]?\s*\d/.test(x));
+      rec = [];
+      const amount = Number(m[2].replace(/,/g, ''));
+      if(!(amount > 0)) continue;
+      const memo = cleanName(body[0] || '');
+      const status = body.slice(1).join(' ');
+      const type = m[1] === '+' ? 'income' : 'expense';
+      out.push({ date: date || today(), type, amount, memo,
+        category: guessCategory(type, memo, body.join(' ')),
+        cancelled: /취소|환불/.test(status), transfer: /충전/.test(status) && !/취소|환불/.test(status),
+        noDate: !date });
     }
     return out;
   }
@@ -657,10 +696,20 @@ function startApp(){
   }
 
   const RECEIPT_HINT = /사업자|부가세|부가가치세|공급가|과\s*세|영수증|합\s*계|받을\s*금액|결제\s*금액|구\s*매\s*액|거스름/;
+  // 웹에서 복사할 때 딸려오는 버튼·링크 글자만 있는 줄
+  const JUNK_LINE = /^(삭제|수정|이용\s*가맹점\s*상세\s*정보|상세\s*정보|상세\s*보기|온라인\s*영수증|영수증\s*보기)$/;
   function parseDocument(raw){
-    const text = String(raw || '').replace(/\r/g, '').replace(/[，]/g, ',').replace(/[－–—]/g, '-').replace(/￦|₩/g, '');
-    const lines = text.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const src = String(raw || '').replace(/\r/g, '').replace(/[，]/g, ',').replace(/[－–—]/g, '-').replace(/￦|₩/g, '');
+    let lines = src.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(l => l && !JUNK_LINE.test(l));
     if(!lines.length) return { kind: 'none', items: [] };
+
+    if(lines.filter(l => LABEL_AMT.test(l)).length >= 2){
+      const items = parseLabeled(lines);
+      if(items.length) return { kind: 'pay', items };
+    }
+    // '날짜08.02.', '시간17:19' 처럼 붙은 이름표는 떼고 값만 쓴다
+    lines = lines.map(l => l.replace(/^(날짜|시간|일시)\s*[:：]?\s*(?=\d)/, ''));
+    const text = lines.join('\n');
 
     const dateLines = lines.filter(l => findDate(l)).length;
     if(SMS_HINT.test(text)){
@@ -688,7 +737,7 @@ function startApp(){
 
   // ---------- 인식 결과 확인 목록 ----------
   let cands = [];
-  const KIND_LABEL = { sms: '문자', statement: '내역', receipt: '영수증', table: '표' };
+  const KIND_LABEL = { sms: '문자', statement: '내역', receipt: '영수증', table: '표', pay: '간편결제' };
 
   function isDup(c){
     return live(entries).some(x => x.date === c.date && x.amount === c.amount && x.type === c.type);
@@ -696,7 +745,7 @@ function startApp(){
   function showCandidates(list, rawText, label){
     list.forEach(c => {
       c.dup = isDup(c) || cands.some(o => o.date === c.date && o.amount === c.amount && o.type === c.type);
-      c.on = !c.dup && !c.cancelled;
+      c.on = !c.dup && !c.cancelled && !c.transfer; // 내 계좌끼리 옮긴 충전은 기본으로 빼 둔다
       cands.push(c);
     });
     $('ocrRaw').textContent = ($('ocrRaw').textContent ? $('ocrRaw').textContent + '\n\n────────\n\n' : '') + (label ? `[${label}]\n` : '') + (rawText || '(글자를 찾지 못했어요)');
@@ -709,7 +758,7 @@ function startApp(){
       <div class="cand ${c.on ? '' : 'off'}" data-i="${i}">
         <input type="checkbox" data-f="on" ${c.on ? 'checked' : ''} aria-label="추가할 항목 선택">
         <div class="grid">
-          <div class="flags">${c.dup ? '<span class="flag">중복?</span>' : ''}${c.cancelled ? '<span class="flag">승인취소</span>' : ''}${c.noDate ? '<span class="flag">날짜 확인</span>' : ''}${c.kind ? `<span class="flag" style="background:var(--accent-soft);color:var(--accent)">${KIND_LABEL[c.kind] || ''}</span>` : ''}</div>
+          <div class="flags">${c.dup ? '<span class="flag">중복?</span>' : ''}${c.cancelled ? '<span class="flag">승인취소</span>' : ''}${c.transfer ? '<span class="flag">충전</span>' : ''}${c.noDate ? '<span class="flag">날짜 확인</span>' : ''}${c.kind ? `<span class="flag" style="background:var(--accent-soft);color:var(--accent)">${KIND_LABEL[c.kind] || ''}</span>` : ''}</div>
           <input type="date" data-f="date" value="${esc(c.date)}" aria-label="날짜">
           <select data-f="type" aria-label="구분"><option value="expense"${c.type === 'expense' ? ' selected' : ''}>지출</option><option value="income"${c.type === 'income' ? ' selected' : ''}>수입</option></select>
           <input type="number" data-f="amount" inputmode="numeric" value="${c.amount}" aria-label="금액">
@@ -905,7 +954,7 @@ function startApp(){
 
   // 엑셀·CSV: 머리글(날짜·금액·내용 칸)을 찾아 행마다 1건으로 읽는다
   const COL = {
-    skip: /잔\s*액|잔\s*고|누\s*적|한\s*도|포인트|수수료|할부|회차|카드\s*번호|승인\s*번호|시\s*간|원\s*금|이자|결제\s*후|청구\s*후|부가세|봉사료/,
+    skip: /잔\s*액|잔\s*고|누\s*적|한\s*도|포인트|수수료|할부|회차|카드\s*번호|승인\s*번호|시\s*간|원\s*금|이자|결제\s*후|청구\s*후|부가세|봉사료|할\s*인/,
     kind: /입\s*출\s*금?\s*구\s*분|거래\s*구\s*분|입출\s*구분/,
     cancel: /취소|상\s*태/,
     date: /거래\s*일|이용\s*일|승인\s*일|매출\s*일|사용\s*일|일\s*자|날\s*짜|^date$/i,
